@@ -1,0 +1,58 @@
+@startuml
+!include _style.puml
+skinparam titleFontSize 15
+title EngineWorker — one track's audio through rotating streams
+
+start
+repeat
+  :open a **new** StreamingRecognize stream;
+  :timeline = AudioTimeline(stream_clock.offset);
+  note right
+    A fresh timeline per stream. Google numbers
+    results from the start of the audio **it** received,
+    which is not elapsed time — see the timestamps page.
+  end note
+  fork
+    :**blocks() generator**;
+    repeat
+      if (stream older than 240 s?) then (yes)
+        :return — rotate;
+        kill
+      endif
+      :get a block (0.25 s timeout);
+      if (block arrived **and** gate allows?) then (yes)
+        :timeline.sent(chunk.t_start);
+        :**yield** the block;
+      elseif (2 s since anything sent?) then (yes)
+        :**yield** SILENCE_BLOCK;
+        note right
+          Without this Google ends the stream:
+          409 "Stream timed out after receiving
+          no more client requests". Covers both
+          a gated pause **and** audio stopping
+          entirely when the tapped app goes away.
+        end note
+      else (no)
+        :send nothing this round;
+      endif
+    repeat while (stop not set?) is (yes)
+  fork again
+    :consume results;
+    :put each Segment on the shared queue;
+  end fork
+  if (the stream raised?) then (fatal:\nUnauthenticated, PermissionDenied,\nInvalidArgument, NotFound)
+    :log, set stop, **give up** —\nthe config will stay wrong;
+    stop
+  else (retryable)
+    :warn (ERROR from the 5th in a row);
+    :sleep backoff — 2, 4, 8, 16, 30, 30 s;
+  endif
+  :stream_clock = stream_clock.rotated(last_chunk_t);
+  note right
+    Carries the offset forward so the next
+    stream's timestamps continue the session
+    instead of restarting at zero.
+  end note
+repeat while (stop not set?) is (yes)
+stop
+@enduml

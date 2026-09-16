@@ -1,0 +1,60 @@
+@startuml
+!include _style.puml
+skinparam titleFontSize 15
+title Processing pipeline — two independent tracks, one transcript
+
+rectangle "**mic** track" as TM #EAF3FF {
+  rectangle "pw-record\n--target=<mic serial>" as RM
+  rectangle "Recorder.blocks()\nframes stdout into\n3200-byte blocks" as FM
+  rectangle "DroppingQueue" as QM
+  rectangle "EngineWorker\nSilenceGate → Chirp 3" as EM
+}
+
+rectangle "**system** track" as TS #FFF6E5 {
+  rectangle "pw-record\ncapture node" as RS
+  rectangle "Recorder.blocks()" as FS
+  rectangle "DroppingQueue" as QS
+  rectangle "EngineWorker" as ES
+}
+
+RM -down-> FM
+FM -down-> QM : AudioChunk(track, pcm, t_start)
+QM -down-> EM
+RS -down-> FS
+FS -down-> QS
+QS -down-> ES
+
+rectangle "Queue[Segment]" as OUT #F0F0F0
+EM -down-> OUT
+ES -down-> OUT
+
+rectangle "TranscriptWriter — the single consumer" as W #E6F4EA
+OUT -down-> W
+
+rectangle "console\nlive, colour,\ninterim overwritten" as C
+rectangle "<session>.jsonl\nappend-only,\nflushed per final" as J
+rectangle "<session>.md\ngrouped by speaker,\nwritten at close()" as M
+
+W -down-> C
+W -down-> J
+W -down-> M
+
+note right of QM
+  **Bounded, and drops the oldest block.**
+  A slow engine must not grow memory
+  without bound or stall capture.
+  Drops are counted and reported.
+end note
+
+note right of EM
+  One SilenceGate **per track**:
+  webrtcvad adapts to the noise floor,
+  so a shared instance would let one
+  track's loudness skew the other's.
+end note
+
+note bottom of W
+  Both engine threads produce; exactly one thread consumes.
+  That is what keeps the two tracks in one ordered timeline.
+end note
+@enduml

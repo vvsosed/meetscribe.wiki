@@ -1,0 +1,27 @@
+@startuml
+!include _style.puml
+skinparam titleFontSize 15
+title Ports and adapters — why the suite needs no audio, network or credentials
+
+rectangle "**The application**\ngraph · rotation · vad · recorder · tap\ncapture · transcript · cli" as CORE #E6F4EA
+
+rectangle "**ports.py**\nsix Protocols:\nGraphSource · ManagedProcess · ProcessLauncher\nLinker · SpeechSession · Clock" as P #EAF3FF
+
+rectangle "**adapters.py / google.py**\npw-dump · pw-record · pw-link\ngRPC · the system clock" as REAL #FFF6E5
+rectangle "**tests/conftest.py**\nfixtures · scripted processes\ncanned segments · a clock you control" as FAKE #F4E8FF
+
+CORE -down-> P : depends on **only** this
+REAL -up-> P : implements
+FAKE -up-> P : implements
+
+note bottom of REAL
+  adapters.py is the **only** module
+  that starts a subprocess.
+end note
+
+note bottom of FAKE
+  So the whole application is reachable
+  without PipeWire, a network or billing —
+  149 tests in about half a second.
+end note
+@enduml

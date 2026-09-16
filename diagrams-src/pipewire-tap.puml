@@ -1,0 +1,25 @@
+@startuml
+!include _style.puml
+skinparam titleFontSize 15
+title The additive tap — why the call is not interrupted
+
+rectangle "**Firefox / Zoom / Slack**\nmedia.class = Stream/Output/Audio" as APP #FFF0F0
+
+rectangle "**speakers**\nmedia.class = Audio/Sink" as SINK
+rectangle "**meetscribe capture node**\na pw-record stream\nnode.autoconnect=false" as CAP #E6F4EA
+
+APP -down-> SINK : pre-existing link,\nleft completely alone
+APP -down-> CAP : added by `pw-link`
+
+note right of CAP
+  One PipeWire output port can feed **many** inputs.
+  A second consumer neither steals nor duplicates
+  what the speakers get, so the user keeps hearing
+  the call while it is being transcribed.
+
+  **autoconnect=false** is load-bearing: without it
+  WirePlumber attaches the capture node to the
+  default microphone and the "Them" track quietly
+  records the room instead of the application.
+end note
+@enduml

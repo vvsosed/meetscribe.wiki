@@ -1,0 +1,47 @@
+@startuml
+!include _style.puml
+skinparam titleFontSize 15
+skinparam ranksep 55
+title Audio time is not elapsed time
+
+rectangle "**What actually happened** (real capture time)" as R #EAF3FF {
+  rectangle "0 – 5 s\n someone speaks " as R1
+  rectangle "5 – 200 s\n silence — 195 s of it " as R2 #F0F0F0
+  rectangle "200 – 205 s\n “so what do you think?” " as R3
+  R1 -right[hidden]- R2
+  R2 -right[hidden]- R3
+}
+
+rectangle "**What Google received** (audio time)" as S #FFF6E5 {
+  rectangle " 0 – 5 s\nthe speech " as S1
+  rectangle " 5 – 5.5 s\nthe 5-block tail " as S2
+  rectangle " 5.5 – 15.3 s\n~98 keepalive blocks " as S3 #F0F0F0
+  rectangle " 15.3 – 20.3 s\nthe sentence " as S4
+  S1 -right[hidden]- S2
+  S2 -right[hidden]- S3
+  S3 -right[hidden]- S4
+}
+
+R3 -down-> S4 : the gate dropped\n195 s of silence
+
+rectangle "Google reports: **result_end_offset = 20.3 s**" as G #FFE8E8
+
+S4 -down-> G
+
+rectangle "**Naive:** offset + 20.3  →  stamped **00:00:20**\n185 seconds early" as BAD #FFD6D6
+rectangle "**AudioTimeline:** block 203 was captured at 204.8 s\n→  stamped **00:03:24**" as GOOD #D6F5D6
+
+G -down-> BAD
+G -down-> GOOD
+
+note right of GOOD
+  AudioTimeline records the real capture time of
+  **every block it sends**, so a position in the sent
+  audio maps back to when that audio happened.
+
+  Getting this wrong does more than shift one line:
+  the two tracks drop **different** amounts of silence,
+  so You and Them drift apart from each other and the
+  saved Markdown interleaves them in the wrong order.
+end note
+@enduml

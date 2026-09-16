@@ -1,0 +1,48 @@
+@startuml
+!include _style.puml
+skinparam titleFontSize 15
+title AppTap.poll_once — why it re-scans forever
+
+start
+:read `pw-dump` snapshot;
+if (capture node in graph?) then (no)
+  :return — pw-record has\nnot registered yet;
+  stop
+endif
+:find its **input** ports;
+repeat :for each node with\nmedia.class = Stream/Output/Audio;
+  if (node.matches(pattern)?) then (no)
+    :skip;
+  else (yes)
+    repeat :for each **output** port;
+      :key = (node.**serial**, out.name, in.name);
+      note right
+        Never port **ids**: PipeWire recycles them.
+        A restarted stream can be handed its dead
+        predecessor's ids within one 2 s poll, and
+        keying on ids would skip the link and
+        capture silence for the rest of the meeting.
+      end note
+      if (key already linked?) then (yes)
+        :skip;
+      else (no)
+        :`pw-link out in`;
+        if (result) then (LINKED / ALREADY_LINKED)
+          :record the key;
+        else (FAILED)
+          :warn once, do **not** record\nthe key — so it is retried;
+        endif
+      endif
+    repeat while (more ports?) is (yes)
+  endif
+repeat while (more nodes?) is (yes)
+:sleep 2 s;
+note right
+  Not optional. Zoom does not create its
+  audio stream until the meeting starts, so
+  resolving nodes once at launch records
+  silence. The same watcher covers someone
+  switching to headphones mid-call.
+end note
+stop
+@enduml

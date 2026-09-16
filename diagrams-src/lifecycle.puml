@@ -1,0 +1,46 @@
+@startuml
+!include _style.puml
+skinparam titleFontSize 15
+skinparam sequenceMessageAlign left
+title A session, start to finish
+
+participant "cli._run" as CLI
+participant "PipeWireCapture" as CAP
+participant "pw-record" as PW
+participant "AppTap" as TAP
+participant "EngineWorker\n(x2)" as EW
+participant "TranscriptWriter" as W
+
+CLI -> CLI : warn if PipeWire < 0.3.60
+CLI -> CAP : plan_recorders(graph.snapshot(), config)
+note right: **Pure function.** What to record is decided\nfrom one snapshot, with no side effects.
+CAP -> PW ++ : spawn one per track
+CLI -> CAP : start()
+CAP -> CAP : await_capture_node()
+note right: Blocks until pw-record registers in the graph.\nIf it never does, linking would silently do\nnothing — so fail loudly instead.
+CAP -> TAP ++ : start (only with --app)
+loop every 2 s
+  TAP -> TAP : poll_once() → pw-link new ports
+end
+CLI -> W : create — **after** the Google client,\nso auth failure leaves no stray directory
+CLI -> EW ++ : start one thread per track
+
+loop until Ctrl-C
+  PW -> CAP : raw PCM
+  CAP -> EW : AudioChunk (100 ms)
+  EW -> W : Segment (interim + final)
+  W -> W : console line; JSONL flushed per final
+end
+
+[-> CLI : **SIGINT**
+CLI -> CLI : stop.set(); capture.stop.set()
+CLI -> CAP : shutdown()
+CAP -> PW -- : terminate, one shared 2 s budget
+note right: One budget, not a fresh timeout per thread —\nthree threads at 2 s each would stall Ctrl-C for six.
+CLI -> EW -- : join(3 s)
+CLI -> W : **drain** the queue
+note right: For finals the engines emitted on the way out.\nSkipping this loses the last thing anyone said.
+CLI -> W : close() → render the Markdown
+TAP --
+W -> CLI : Saved: <session>.jsonl / .md
+@enduml
